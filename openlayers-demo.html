@@ -1,0 +1,1200 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TerraVard — Web CBS & Afet Risk Portalı</title>
+
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@v9.2.4/ol.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&display=swap" rel="stylesheet" />
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", system-ui, sans-serif; }
+    html, body, #map { width: 100%; height: 100%; overflow: hidden; }
+
+    /* Sol Panel */
+    .sidebar {
+      position: absolute; top: 16px; left: 16px; z-index: 1000;
+      width: 318px; max-height: calc(100% - 32px); overflow-y: auto;
+      background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(10px);
+      border-radius: 16px; padding: 15px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
+      transition: transform 0.25s ease;
+    }
+    .sidebar.collapsed { transform: translateX(-350px); }
+
+    .toggle-sidebar-btn {
+      position: absolute; top: 16px; left: 16px; z-index: 999;
+      background: #0f766e; color: #fff; border: none; border-radius: 10px;
+      padding: 10px 14px; font-weight: 600; cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    }
+
+    .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; }
+    .brand-title {
+      font-size: 21px; font-weight: 800; letter-spacing: -0.3px;
+      color: #0f172a; line-height: 1.1;
+    }
+    .brand-title span { color: #0f766e; }
+    .dev-signature {
+      font-family: "Caveat", "Segoe Script", "Brush Script MT", cursive;
+      font-style: italic; font-size: 16px; color: #475569;
+      margin-top: 2px; letter-spacing: 0.3px;
+    }
+    .close-btn {
+      background: #f1f5f9; border: none; width: 28px; height: 28px;
+      border-radius: 8px; cursor: pointer; font-weight: bold; color: #334155;
+    }
+
+    /* Sunucu Durum Rozeti */
+    .server-status {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      font-size: 11.5px; font-weight: 600;
+      padding: 7px 10px; border-radius: 9px; margin-bottom: 10px;
+      background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0;
+    }
+    .server-status-left { display: flex; align-items: center; gap: 7px; }
+    .server-status.online { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+    .server-status.fallback { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+    .retry-btn {
+      background: transparent; border: 1px solid currentColor; color: inherit;
+      border-radius: 6px; padding: 2px 6px; font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+
+    /* Üst Orta Yer/Sokak Arama Çubuğu */
+    .search-container {
+      position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
+      z-index: 1000; width: 320px; max-width: calc(100% - 540px); min-width: 220px;
+    }
+    .search-bar {
+      display: flex; align-items: center; gap: 6px;
+      background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(8px);
+      border-radius: 12px; padding: 6px 10px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+      border: 1px solid #e2e8f0;
+    }
+    .search-bar input {
+      flex: 1; border: none; outline: none; background: transparent;
+      font-size: 13px; color: #0f172a;
+    }
+    .search-bar button {
+      background: #0f766e; color: #fff; border: none; border-radius: 8px;
+      padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .search-bar button.clear-search {
+      background: #f1f5f9; color: #64748b; padding: 6px 8px; display: none;
+    }
+    .search-results {
+      margin-top: 6px; background: #fff; border-radius: 12px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
+      border: 1px solid #e2e8f0; overflow: hidden; display: none;
+    }
+    .search-result-item {
+      padding: 8px 12px; font-size: 12px; color: #1e293b;
+      cursor: pointer; border-bottom: 1px solid #f1f5f9; line-height: 1.35;
+    }
+    .search-result-item:last-child { border-bottom: none; }
+    .search-result-item:hover { background: #f0fdfa; color: #0f766e; }
+
+    /* Segment Butonlar */
+    .segment-group { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 6px; }
+    .segment-group.three { grid-template-columns: 1fr 1fr 1fr; }
+    .seg-btn {
+      padding: 7px 6px; font-size: 11.5px; font-weight: 600;
+      border: 1px solid #cbd5e1; border-radius: 8px;
+      background: #fff; color: #334155; cursor: pointer;
+    }
+    .seg-btn:hover { background: #f8fafc; }
+    .seg-btn.active { background: #0f766e; color: #fff; border-color: #0f766e; }
+
+    /* Canlı Risk Analiz Özeti Kartı */
+    .risk-summary-card {
+      background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 11px;
+      padding: 10px; margin-bottom: 6px;
+    }
+    .risk-stats-row {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px;
+    }
+    .stat-pill {
+      background: #fff; border: 1px solid #e2e8f0; border-radius: 8px;
+      padding: 6px 4px; text-align: center;
+    }
+    .stat-num { font-size: 15px; font-weight: 800; color: #0f172a; }
+    .stat-lbl { font-size: 10px; font-weight: 600; color: #64748b; }
+    .highlight-toggle {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 12px; font-weight: 600; color: #991b1b;
+      background: #fef2f2; border: 1px solid #fecaca;
+      border-radius: 8px; padding: 7px 9px; cursor: pointer;
+    }
+    .highlight-toggle input { width: 15px; height: 15px; accent-color: #dc2626; cursor: pointer; }
+
+    /* Opaklık Kaydırıcı */
+    .opacity-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 11.5px; color: #475569; margin: 4px 0 8px;
+    }
+    .opacity-row input[type="range"] { flex: 1; accent-color: #0f766e; cursor: pointer; }
+
+    .section-title {
+      font-size: 10.5px; font-weight: 700; letter-spacing: 0.6px;
+      color: #64748b; text-transform: uppercase; margin: 10px 0 6px;
+    }
+
+    .layer-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 7px 10px; border: 1px solid #e2e8f0; border-radius: 10px;
+      margin-bottom: 5px; cursor: pointer; background: #fff;
+    }
+    .layer-item:hover { background: #f8fafc; }
+    .layer-left { display: flex; align-items: center; gap: 9px; }
+    .layer-left input { width: 15px; height: 15px; accent-color: #0f766e; cursor: pointer; }
+    .layer-name { font-size: 12.5px; font-weight: 600; color: #1e293b; }
+    .layer-desc { font-size: 10.5px; color: #64748b; }
+    .color-pill { width: 10px; height: 22px; border-radius: 6px; flex-shrink: 0; }
+    .color-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+
+    .measure-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+    .measure-card {
+      background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 7px 9px;
+    }
+    .measure-label { font-size: 10.5px; color: #64748b; font-weight: 600; }
+    .measure-val { font-size: 13.5px; font-weight: 700; color: #0f172a; margin-top: 2px; }
+
+    /* Sağ Araçlar Paneli */
+    .tools-panel {
+      position: absolute; top: 16px; right: 16px; z-index: 1000;
+      width: 182px; background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(8px);
+      border-radius: 14px; padding: 12px;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.16);
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .tool-btn {
+      display: flex; align-items: center; gap: 8px;
+      width: 100%; padding: 8px 10px; border: 1px solid #e2e8f0;
+      border-radius: 8px; background: #fff; color: #1e293b;
+      font-size: 12.5px; font-weight: 600; cursor: pointer; text-align: left;
+    }
+    .tool-btn:hover { background: #f1f5f9; }
+    .tool-btn.active { background: #0f766e; color: #fff; border-color: #0f766e; }
+    .tool-btn.export-btn { color: #0f766e; border-color: #99f6e4; background: #f0fdfa; }
+    .tool-btn.export-btn:hover { background: #ccfbf1; }
+    .tool-btn.danger { color: #b91c1c; border-color: #fecaca; background: #fef2f2; }
+    .tool-btn.danger:hover { background: #fee2e2; }
+    .status-text { font-size: 11px; color: #64748b; margin-top: 4px; line-height: 1.4; }
+
+    /* Canlı Koordinat & Bildirim Toast */
+    .coord-box {
+      position: absolute; bottom: 14px; right: 16px; z-index: 1000;
+      background: rgba(15, 23, 42, 0.88); color: #f8fafc;
+      font-size: 12px; font-weight: 500; padding: 6px 12px;
+      border-radius: 8px; letter-spacing: 0.3px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+    }
+    .toast {
+      position: absolute; bottom: 54px; right: 16px; z-index: 1200;
+      background: #0f172a; color: #f8fafc; font-size: 12px; font-weight: 600;
+      padding: 9px 14px; border-radius: 10px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+      opacity: 0; transform: translateY(10px); pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    /* Popup */
+    .ol-popup {
+      position: absolute; background: #ffffff;
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.25);
+      padding: 13px 15px; border-radius: 12px; border: 1px solid #e2e8f0;
+      bottom: 14px; left: -135px; min-width: 260px; max-width: 300px;
+    }
+    .ol-popup:after {
+      content: ""; position: absolute; top: 100%; left: 127px;
+      border: 8px solid transparent; border-top-color: #ffffff;
+    }
+    .ol-popup-closer {
+      position: absolute; top: 8px; right: 10px; text-decoration: none;
+      color: #94a3b8; font-weight: 700; font-size: 13px; cursor: pointer;
+    }
+    .ol-popup-closer:hover { color: #0f172a; }
+    .popup-title { font-size: 14px; font-weight: 700; color: #0f172a; margin-bottom: 6px; padding-right: 16px; }
+    .popup-badge {
+      display: inline-block; font-size: 11px; font-weight: 700;
+      padding: 3px 8px; border-radius: 6px; margin-bottom: 6px;
+    }
+    .popup-row { font-size: 12px; color: #334155; margin-bottom: 3px; }
+    .popup-desc { font-size: 11px; color: #64748b; line-height: 1.4; margin-top: 4px; }
+    .popup-risk-box { margin-top: 8px; padding-top: 7px; border-top: 1px solid #e2e8f0; }
+    .popup-risk-title {
+      font-size: 10.5px; font-weight: 700; color: #64748b;
+      text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 5px;
+    }
+    .risk-chip {
+      display: inline-block; font-size: 11px; font-weight: 700;
+      padding: 3px 8px; border-radius: 6px; margin: 0 4px 4px 0;
+    }
+    .risk-chip.safe { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+    .popup-source {
+      margin-top: 7px; padding-top: 6px; border-top: 1px solid #f1f5f9;
+      font-size: 10.5px; font-weight: 600; color: #0f766e;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="map"></div>
+
+  <!-- Üst Orta Yer / Sokak Arama -->
+  <div class="search-container">
+    <div class="search-bar">
+      <input type="text" id="searchInput" placeholder="Atakum'da sokak, cadde veya yer ara..." />
+      <button class="clear-search" id="btnClearSearch" title="Aramayı temizle">✕</button>
+      <button id="btnSearch">Ara</button>
+    </div>
+    <div class="search-results" id="searchResults"></div>
+  </div>
+
+  <!-- Popup -->
+  <div id="popup" class="ol-popup">
+    <a href="#" id="popup-closer" class="ol-popup-closer">✕</a>
+    <div id="popup-content"></div>
+  </div>
+
+  <button class="toggle-sidebar-btn" id="openSidebarBtn">☰ TerraVard</button>
+
+  <aside class="sidebar" id="sidebar">
+    <div class="header">
+      <div>
+        <div class="brand-title">Terra<span>Vard</span></div>
+        <div class="dev-signature">developed by Burak KUTSAL</div>
+      </div>
+      <button class="close-btn" id="closeSidebarBtn" title="Menüyü Gizle">✕</button>
+    </div>
+
+    <div class="server-status" id="serverStatus">
+      <div class="server-status-left">
+        <span class="status-dot"></span>
+        <span id="serverStatusText">GeoServer bağlantısı kontrol ediliyor...</span>
+      </div>
+      <button class="retry-btn" id="btnRetryGeoServer" title="Bağlantıyı yenile">↻</button>
+    </div>
+
+    <div class="section-title" style="margin-top: 4px;">OGC Web Servis Modu</div>
+    <div class="segment-group">
+      <button class="seg-btn active" id="btnModeWfs">WFS (Vektör)</button>
+      <button class="seg-btn" id="btnModeWms">WMS (Harita)</button>
+    </div>
+
+    <div class="section-title">Altlık Harita</div>
+    <div class="segment-group three">
+      <button class="seg-btn active" id="btnBaseOsm">OSM</button>
+      <button class="seg-btn" id="btnBaseSat">Uydu</button>
+      <button class="seg-btn" id="btnBaseDark">Koyu</button>
+    </div>
+
+    <div class="section-title">Mekânsal Risk Analizi (Canlı)</div>
+    <div class="risk-summary-card">
+      <div class="risk-stats-row">
+        <div class="stat-pill">
+          <div class="stat-num" id="statTotalBina">—</div>
+          <div class="stat-lbl">Toplam Bina</div>
+        </div>
+        <div class="stat-pill">
+          <div class="stat-num" id="statRiskBina" style="color:#dc2626;">—</div>
+          <div class="stat-lbl">Risk Altında</div>
+        </div>
+        <div class="stat-pill">
+          <div class="stat-num" id="statRiskOran" style="color:#ea580c;">—</div>
+          <div class="stat-lbl">Risk Oranı</div>
+        </div>
+      </div>
+      <label class="highlight-toggle">
+        <span>⚠ Riskli Binaları Vurgula</span>
+        <input type="checkbox" id="chkHighlightRisk" />
+      </label>
+    </div>
+
+    <div class="section-title">Afet ve Risk Katmanları</div>
+    <div class="opacity-row">
+      <span>Katman Saydamlığı</span>
+      <input type="range" id="riskOpacity" min="0.15" max="1" step="0.05" value="0.80" />
+      <span id="riskOpacityVal">%80</span>
+    </div>
+
+    <label class="layer-item">
+      <div class="layer-left">
+        <input type="checkbox" id="chk-heyelan" checked />
+        <div>
+          <div class="layer-name">Heyelan Riski</div>
+          <div class="layer-desc">Yüksek eğimli risk alanları</div>
+        </div>
+      </div>
+      <span class="color-pill" style="background: #ea580c;"></span>
+    </label>
+
+    <label class="layer-item">
+      <div class="layer-left">
+        <input type="checkbox" id="chk-taskin" checked />
+        <div>
+          <div class="layer-name">Taşkın Alanı</div>
+          <div class="layer-desc">Dere yatağı ve taşkın zonu</div>
+        </div>
+      </div>
+      <span class="color-pill" style="background: #2563eb;"></span>
+    </label>
+
+    <label class="layer-item">
+      <div class="layer-left">
+        <input type="checkbox" id="chk-sel" checked />
+        <div>
+          <div class="layer-name">Sel Bölgesi</div>
+          <div class="layer-desc">Yüzey akışı birikim alanları</div>
+        </div>
+      </div>
+      <span class="color-pill" style="background: #0891b2;"></span>
+    </label>
+
+    <div class="section-title">Kent ve Altyapı Katmanları</div>
+
+    <label class="layer-item">
+      <div class="layer-left">
+        <input type="checkbox" id="chk-binalar" checked />
+        <div>
+          <div class="layer-name">Binalar <span id="cnt-binalar" style="color:#64748b;font-weight:400;"></span></div>
+          <div class="layer-desc">Yapı stoku ve bina tabanları</div>
+        </div>
+      </div>
+      <span class="color-pill" style="background: #475569;"></span>
+    </label>
+
+    <label class="layer-item">
+      <div class="layer-left">
+        <input type="checkbox" id="chk-yollar" checked />
+        <div>
+          <div class="layer-name">Yollar <span id="cnt-yollar" style="color:#64748b;font-weight:400;"></span></div>
+          <div class="layer-desc">Bulvar, cadde ve sokak ağı</div>
+        </div>
+      </div>
+      <span class="color-pill" style="background: #d97706;"></span>
+    </label>
+
+    <label class="layer-item">
+      <div class="layer-left">
+        <input type="checkbox" id="chk-su_akarsu" checked />
+        <div>
+          <div class="layer-name">Dere & Su Yüzeyi <span id="cnt-su_akarsu" style="color:#64748b;font-weight:400;"></span></div>
+          <div class="layer-desc">Akarsu, dere ve kıyı çizgisi</div>
+        </div>
+      </div>
+      <span class="color-pill" style="background: #0284c7;"></span>
+    </label>
+
+    <label class="layer-item">
+      <div class="layer-left">
+        <input type="checkbox" id="chk-tesisler" checked />
+        <div>
+          <div class="layer-name">Tesis & Duraklar <span id="cnt-tesisler" style="color:#64748b;font-weight:400;"></span></div>
+          <div class="layer-desc">Okul, eczane, tramvay ve otobüs</div>
+        </div>
+      </div>
+      <span class="color-dot" style="background: #9333ea;"></span>
+    </label>
+
+    <div class="section-title">Ölçüm Sonucu</div>
+    <div class="measure-grid">
+      <div class="measure-card">
+        <div class="measure-label">UZUNLUK</div>
+        <div class="measure-val" id="lengthVal">—</div>
+      </div>
+      <div class="measure-card">
+        <div class="measure-label">ALAN</div>
+        <div class="measure-val" id="areaVal">—</div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="tools-panel">
+    <div class="section-title" style="margin-top: 0;">Harita Araçları</div>
+    <button class="tool-btn" id="btnZoomIn">＋ Büyüt</button>
+    <button class="tool-btn" id="btnZoomOut">－ Küçült</button>
+    <button class="tool-btn" id="btnResetView">⌖ Körfez'e Odaklan</button>
+    <button class="tool-btn" id="btnDrawLine">╱ Mesafe Ölç</button>
+    <button class="tool-btn" id="btnDrawPoly">⬠ Alan Ölç</button>
+    <button class="tool-btn export-btn" id="btnExportGeoJson">⬇ Çizimi İndir (.geojson)</button>
+    <button class="tool-btn danger" id="btnClear">🗑 Çizimleri Temizle</button>
+    <div class="status-text" id="statusText">Bir binaya tıklayarak öznitelik ve afet risk analizini görüntüleyin.</div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <div class="coord-box" id="coordBox">Enlem: 41.36350° | Boylam: 36.21650°</div>
+
+  <script src="https://cdn.jsdelivr.net/npm/ol@v9.2.4/dist/ol.js"></script>
+
+  <script>
+    // ========================================================
+    // 1. GEOSERVER BAĞLANTI AYARLARI VE BİLDİRİM
+    // ========================================================
+    const GEOSERVER_URL = "http://localhost:8080/geoserver";
+    const WORKSPACE     = "korfez";
+    const HOME_CENTER   = [36.2165, 41.3635];
+
+    let serviceMode            = "WFS";
+    let geoserverOnline        = false;
+    let highlightRiskBuildings = false;
+
+    const serverStatusEl     = document.getElementById("serverStatus");
+    const serverStatusTextEl = document.getElementById("serverStatusText");
+    const toastEl            = document.getElementById("toast");
+    let toastTimer           = null;
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove("show"), 3000);
+    }
+
+    function updateServerBadge(online) {
+      geoserverOnline = online;
+      serverStatusEl.classList.remove("online", "fallback");
+      if (online) {
+        serverStatusEl.classList.add("online");
+        serverStatusTextEl.textContent = `GeoServer Canlı (${serviceMode} • 8080)`;
+      } else {
+        serverStatusEl.classList.add("fallback");
+        serverStatusTextEl.textContent = "Yerel Yedek (GeoServer Kapalı)";
+      }
+    }
+
+    document.getElementById("btnRetryGeoServer").addEventListener("click", () => window.location.reload());
+
+    // ========================================================
+    // 2. HARİTA, 3 ALTLIK VE POPUP
+    // ========================================================
+    const popupEl      = document.getElementById("popup");
+    const popupContent = document.getElementById("popup-content");
+    const popupCloser  = document.getElementById("popup-closer");
+
+    const popupOverlay = new ol.Overlay({
+      element: popupEl,
+      autoPan: { animation: { duration: 250 } }
+    });
+
+    const osmBaseLayer = new ol.layer.Tile({
+      source: new ol.source.OSM(),
+      visible: true, zIndex: 0
+    });
+
+    const satBaseLayer = new ol.layer.Tile({
+      source: new ol.source.XYZ({
+        url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        attributions: "Tiles &copy; Esri"
+      }),
+      visible: false, zIndex: 0
+    });
+
+    const darkBaseLayer = new ol.layer.Tile({
+      source: new ol.source.XYZ({
+        url: "https://{a-d}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png",
+        attributions: "&copy; CARTO &copy; OpenStreetMap"
+      }),
+      visible: false, zIndex: 0
+    });
+
+    const map = new ol.Map({
+      target: "map",
+      controls: ol.control.defaults.defaults({ zoom: false }),
+      overlays: [popupOverlay],
+      layers: [osmBaseLayer, satBaseLayer, darkBaseLayer],
+      view: new ol.View({
+        center: ol.proj.fromLonLat(HOME_CENTER),
+        zoom: 15
+      })
+    });
+
+    popupCloser.addEventListener("click", (e) => {
+      e.preventDefault();
+      popupOverlay.setPosition(undefined);
+    });
+
+    const baseButtons = [
+      { btn: document.getElementById("btnBaseOsm"),  layer: osmBaseLayer },
+      { btn: document.getElementById("btnBaseSat"),  layer: satBaseLayer },
+      { btn: document.getElementById("btnBaseDark"), layer: darkBaseLayer }
+    ];
+
+    baseButtons.forEach(({ btn, layer }) => {
+      btn.addEventListener("click", () => {
+        baseButtons.forEach((b) => {
+          b.layer.setVisible(b.layer === layer);
+          b.btn.classList.toggle("active", b.layer === layer);
+        });
+      });
+    });
+
+    // ========================================================
+    // 3. TÜRKÇE SÖZLÜKLER
+    // ========================================================
+    const binaTipleri = {
+      apartments: "Apartman", residential: "Konut", house: "Müstakil Ev",
+      commercial: "Ticari Yapı", retail: "Mağaza / Dükkan", school: "Okul",
+      university: "Üniversite", mosque: "Cami", hospital: "Hastane",
+      industrial: "Sanayi", garage: "Garaj", roof: "Sundurma", yes: "Genel Yapı"
+    };
+
+    const yolTipleri = {
+      trunk: "Bulvar / Ana Yol", primary: "Birincil Yol", secondary: "İkincil Yol",
+      tertiary: "Bağlantı Yolu", residential: "Mahalle İçi Yol", service: "Servis Yolu",
+      unclassified: "Sınıfsız Yol", footway: "Yaya Yolu", cycleway: "Bisiklet Yolu",
+      pedestrian: "Yaya Bölgesi", path: "Patika", steps: "Merdiven"
+    };
+
+    const yuzeyTipleri = {
+      asphalt: "Asfalt", concrete: "Beton", paving_stones: "Parke Taşı",
+      cobblestone: "Arnavut Kaldırımı", gravel: "Çakıl", dirt: "Toprak",
+      unpaved: "Stabilize / Toprak", paved: "Kaplama", ground: "Toprak"
+    };
+
+    const tesisTipleri = {
+      school: "Okul", pharmacy: "Eczane", hospital: "Hastane", clinic: "Sağlık Ocağı / Klinik",
+      place_of_worship: "İbadethane", police: "Polis", fire_station: "İtfaiye",
+      bank: "Banka", fuel: "Akaryakıt İstasyonu", bus_stop: "Otobüs Durağı",
+      tram_stop: "Tramvay Durağı", station: "İstasyon"
+    };
+
+    // ========================================================
+    // 4. KATMAN TANIMLARI (GEOSERVER WFS + WMS + YEREL YEDEK)
+    // ========================================================
+    function riskStyle(strokeColor, fillRgba) {
+      return new ol.style.Style({
+        stroke: new ol.style.Stroke({ color: strokeColor, width: 2.5 }),
+        fill: new ol.style.Fill({ color: fillRgba })
+      });
+    }
+
+    const normalBinaStyle = new ol.style.Style({
+      stroke: new ol.style.Stroke({ color: "#334155", width: 1.3 }),
+      fill: new ol.style.Fill({ color: "rgba(100, 116, 139, 0.52)" })
+    });
+
+    const riskliBinaStyle = new ol.style.Style({
+      stroke: new ol.style.Stroke({ color: "#991b1b", width: 2.4 }),
+      fill: new ol.style.Fill({ color: "rgba(239, 68, 68, 0.78)" })
+    });
+
+    const layerConfigs = [
+      {
+        name: "heyelan", label: "Heyelan Riski", color: "#ea580c", layerType: "risk", zIndex: 10,
+        style: riskStyle("#ea580c", "rgba(234, 88, 12, 0.32)")
+      },
+      {
+        name: "taskin", label: "Taşkın Alanı", color: "#2563eb", layerType: "risk", zIndex: 11,
+        style: riskStyle("#2563eb", "rgba(37, 99, 235, 0.32)")
+      },
+      {
+        name: "sel", label: "Sel Bölgesi", color: "#0891b2", layerType: "risk", zIndex: 12,
+        style: riskStyle("#0891b2", "rgba(8, 145, 178, 0.32)")
+      },
+      {
+        name: "su_akarsu", label: "Dere & Su Yüzeyi", color: "#0284c7", layerType: "su", zIndex: 20, countId: "cnt-su_akarsu",
+        style: new ol.style.Style({
+          stroke: new ol.style.Stroke({ color: "#0284c7", width: 2.6 }),
+          fill: new ol.style.Fill({ color: "rgba(56, 189, 248, 0.35)" })
+        })
+      },
+      {
+        name: "yollar", label: "Yollar", color: "#d97706", layerType: "yol", zIndex: 25, countId: "cnt-yollar",
+        style: (feature) => {
+          const hw = feature.get("highway");
+          const anaYol = ["trunk", "primary", "secondary", "tertiary"].includes(hw);
+          return new ol.style.Style({
+            stroke: new ol.style.Stroke({
+              color: anaYol ? "#d97706" : "#94a3b8",
+              width: anaYol ? 3.2 : 1.6
+            })
+          });
+        }
+      },
+      {
+        name: "binalar", label: "Binalar", color: "#475569", layerType: "bina", zIndex: 30, countId: "cnt-binalar",
+        style: (feature) => {
+          if (highlightRiskBuildings) {
+            const risks = feature.get("_risks");
+            if (risks && risks.length > 0) return riskliBinaStyle;
+          }
+          return normalBinaStyle;
+        }
+      },
+      {
+        name: "tesisler", label: "Tesis & Duraklar", color: "#9333ea", layerType: "tesis", zIndex: 40, countId: "cnt-tesisler",
+        style: (feature) => {
+          const hw = feature.get("highway"), rw = feature.get("railway");
+          const durakMi = hw === "bus_stop" || rw === "tram_stop" || rw === "station";
+          return new ol.style.Style({
+            image: new ol.style.Circle({
+              radius: durakMi ? 5.5 : 6.5,
+              fill: new ol.style.Fill({ color: durakMi ? "#0d9488" : "#9333ea" }),
+              stroke: new ol.style.Stroke({ color: "#ffffff", width: 1.8 })
+            })
+          });
+        }
+      }
+    ];
+
+    const geojsonFormat = new ol.format.GeoJSON();
+    const managedLayers = [];
+
+    function createManagedLayer(cfg) {
+      const wfsSource = new ol.source.Vector();
+      const wfsLayer = new ol.layer.Vector({
+        source: wfsSource, style: cfg.style, zIndex: cfg.zIndex, visible: true,
+        opacity: cfg.layerType === "risk" ? 0.80 : 1.0
+      });
+      wfsLayer.set("layerType", cfg.layerType);
+      wfsLayer.set("layerName", cfg.name);
+      map.addLayer(wfsLayer);
+
+      const wmsSource = new ol.source.TileWMS({
+        url: `${GEOSERVER_URL}/${WORKSPACE}/wms`,
+        params: { "LAYERS": `${WORKSPACE}:${cfg.name}`, "TILED": true, "TRANSPARENT": true },
+        serverType: "geoserver",
+        crossOrigin: "anonymous"
+      });
+      const wmsLayer = new ol.layer.Tile({
+        source: wmsSource, zIndex: cfg.zIndex, visible: false,
+        opacity: cfg.layerType === "risk" ? 0.80 : 1.0
+      });
+      wmsLayer.set("layerType", cfg.layerType);
+      wmsLayer.set("layerName", cfg.name);
+      map.addLayer(wmsLayer);
+
+      const checkbox = document.getElementById(`chk-${cfg.name}`);
+      const item = { cfg, checkbox, wfsLayer, wfsSource, wmsLayer, wmsSource, loadedFrom: "" };
+      managedLayers.push(item);
+
+      if (checkbox) checkbox.addEventListener("change", () => syncLayerVisibility(item));
+
+      const wfsUrl =
+        `${GEOSERVER_URL}/${WORKSPACE}/ows?service=WFS&version=1.0.0` +
+        `&request=GetFeature&typeName=${WORKSPACE}:${cfg.name}&outputFormat=application/json`;
+
+      return fetch(wfsUrl)
+        .then((res) => { if (!res.ok) throw new Error("WFS HTTP " + res.status); return res.json(); })
+        .then((data) => {
+          const features = geojsonFormat.readFeatures(data, {
+            dataProjection: "EPSG:4326", featureProjection: "EPSG:3857"
+          });
+          wfsSource.addFeatures(features);
+          item.loadedFrom = "GeoServer WFS";
+          if (cfg.countId) {
+            const el = document.getElementById(cfg.countId);
+            if (el) el.textContent = `(${features.length})`;
+          }
+          updateServerBadge(true);
+        })
+        .catch(() =>
+          fetch(`veriler/${cfg.name}.geojson`)
+            .then((res) => { if (!res.ok) throw new Error("Yerel yok"); return res.json(); })
+            .then((data) => {
+              const features = geojsonFormat.readFeatures(data, {
+                dataProjection: "EPSG:4326", featureProjection: "EPSG:3857"
+              });
+              wfsSource.addFeatures(features);
+              item.loadedFrom = "Yerel GeoJSON Yedeği";
+              if (cfg.countId) {
+                const el = document.getElementById(cfg.countId);
+                if (el) el.textContent = `(${features.length})`;
+              }
+              if (!geoserverOnline) updateServerBadge(false);
+            })
+            .catch(() => console.warn("Katman yüklenemedi:", cfg.name))
+        );
+    }
+
+    function syncLayerVisibility(item) {
+      const isChecked = item.checkbox ? item.checkbox.checked : true;
+      item.wfsLayer.setVisible(isChecked && serviceMode === "WFS");
+      item.wmsLayer.setVisible(isChecked && serviceMode === "WMS");
+    }
+
+    // Tüm katmanlar yüklendikten sonra otomatik bina risk analizini çalıştır
+    Promise.all(layerConfigs.map(createManagedLayer)).then(() => {
+      runBuildingRiskAnalysis();
+    });
+
+    // ========================================================
+    // 5. CANLI MEKÂNSAL RİSK ANALİZİ (BİNA × RİSK KESİŞİMİ)
+    // ========================================================
+    function extractSampleCoords(geom) {
+      const coords = [];
+      if (!geom) return coords;
+      coords.push(ol.extent.getCenter(geom.getExtent()));
+      const type = geom.getType();
+      if (type === "Polygon") {
+        const ring = geom.getCoordinates()[0] || [];
+        ring.forEach((c) => coords.push(c));
+      } else if (type === "MultiPolygon") {
+        const polys = geom.getCoordinates() || [];
+        polys.forEach((p) => (p[0] || []).forEach((c) => coords.push(c)));
+      } else if (type === "Point") {
+        coords.push(geom.getCoordinates());
+      }
+      return coords;
+    }
+
+    function findRisksAtPoints(coordsList) {
+      const results = [];
+      const riskLayers = managedLayers.filter((m) => m.cfg.layerType === "risk");
+
+      for (const item of riskLayers) {
+        const features = item.wfsSource.getFeatures();
+        for (const f of features) {
+          const geom = f.getGeometry();
+          if (!geom) continue;
+          if (coordsList.some((c) => geom.intersectsCoordinate(c))) {
+            const p = f.getProperties();
+            results.push({
+              ad: p.ad || item.cfg.label,
+              seviye: p.risk_seviyesi || p.risk_seviy || p.risk_sevi || "Riskli",
+              color: item.cfg.color
+            });
+            break;
+          }
+        }
+      }
+      return results;
+    }
+
+    function runBuildingRiskAnalysis() {
+      const binaItem = managedLayers.find((m) => m.cfg.name === "binalar");
+      if (!binaItem) return;
+
+      const binalar = binaItem.wfsSource.getFeatures();
+      let riskliSayisi = 0;
+
+      binalar.forEach((b) => {
+        const samplePts = extractSampleCoords(b.getGeometry());
+        const risks = findRisksAtPoints(samplePts);
+        b.set("_risks", risks);
+        if (risks.length > 0) riskliSayisi++;
+      });
+
+      const toplam = binalar.length;
+      const oran = toplam > 0 ? Math.round((riskliSayisi / toplam) * 100) : 0;
+
+      document.getElementById("statTotalBina").textContent = toplam;
+      document.getElementById("statRiskBina").textContent  = riskliSayisi;
+      document.getElementById("statRiskOran").textContent  = `%${oran}`;
+      binaItem.wfsLayer.changed();
+    }
+
+    document.getElementById("chkHighlightRisk").addEventListener("change", (e) => {
+      highlightRiskBuildings = e.target.checked;
+      const binaItem = managedLayers.find((m) => m.cfg.name === "binalar");
+      if (binaItem) binaItem.wfsLayer.changed();
+      if (highlightRiskBuildings) {
+        if (serviceMode === "WMS") setServiceMode("WFS");
+        showToast("Risk bölgesi içindeki binalar kırmızı ile vurgulandı.");
+      }
+    });
+
+    // Risk katmanları opaklık kaydırıcısı
+    const riskOpacitySlider = document.getElementById("riskOpacity");
+    const riskOpacityVal    = document.getElementById("riskOpacityVal");
+    riskOpacitySlider.addEventListener("input", (e) => {
+      const val = parseFloat(e.target.value);
+      riskOpacityVal.textContent = `%${Math.round(val * 100)}`;
+      managedLayers
+        .filter((m) => m.cfg.layerType === "risk")
+        .forEach((m) => {
+          m.wfsLayer.setOpacity(val);
+          m.wmsLayer.setOpacity(val);
+        });
+    });
+
+    // ========================================================
+    // 6. WFS ↔ WMS SERVİS MODU DEĞİŞTİRME
+    // ========================================================
+    const btnModeWfs = document.getElementById("btnModeWfs");
+    const btnModeWms = document.getElementById("btnModeWms");
+    const statusText = document.getElementById("statusText");
+
+    function setServiceMode(mode) {
+      serviceMode = mode;
+      btnModeWfs.classList.toggle("active", mode === "WFS");
+      btnModeWms.classList.toggle("active", mode === "WMS");
+      popupOverlay.setPosition(undefined);
+
+      managedLayers.forEach(syncLayerVisibility);
+      updateServerBadge(geoserverOnline);
+
+      statusText.textContent = mode === "WFS"
+        ? "WFS Aktif: Vektör veriler tarayıcıda çizilir ve anlık mekânsal risk analizi yapılır."
+        : "WMS Aktif: Harita görüntüsü GeoServer'da üretilir; tıklayınca GetFeatureInfo sorgulanır.";
+    }
+
+    btnModeWfs.addEventListener("click", () => setServiceMode("WFS"));
+    btnModeWms.addEventListener("click", () => setServiceMode("WMS"));
+
+    // ========================================================
+    // 7. YER / SOKAK ARAMA (NOMINATIM GEOCODING)
+    // ========================================================
+    const searchInput    = document.getElementById("searchInput");
+    const btnSearch      = document.getElementById("btnSearch");
+    const btnClearSearch = document.getElementById("btnClearSearch");
+    const searchResults  = document.getElementById("searchResults");
+
+    const searchMarkerSource = new ol.source.Vector();
+    const searchMarkerLayer  = new ol.layer.Vector({
+      source: searchMarkerSource, zIndex: 70,
+      style: new ol.style.Style({
+        image: new ol.style.Circle({
+          radius: 8,
+          fill: new ol.style.Fill({ color: "#0f766e" }),
+          stroke: new ol.style.Stroke({ color: "#ffffff", width: 2.5 })
+        })
+      })
+    });
+    map.addLayer(searchMarkerLayer);
+
+    async function performSearch() {
+      const q = searchInput.value.trim();
+      if (!q) return;
+      btnSearch.textContent = "...";
+      searchResults.style.display = "none";
+
+      try {
+        const url =
+          `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=tr` +
+          `&viewbox=36.12,41.42,36.38,41.28&q=${encodeURIComponent(q + " Atakum Samsun")}`;
+        let res = await fetch(url);
+        let data = await res.json();
+
+        if (!data || data.length === 0) {
+          res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=tr&q=${encodeURIComponent(q)}`);
+          data = await res.json();
+        }
+
+        if (!data || data.length === 0) {
+          showToast("Aranan konum bulunamadı.");
+          return;
+        }
+
+        searchResults.innerHTML = "";
+        data.forEach((place) => {
+          const div = document.createElement("div");
+          div.className = "search-result-item";
+          div.textContent = place.display_name;
+          div.addEventListener("click", () => {
+            const coord = ol.proj.fromLonLat([parseFloat(place.lon), parseFloat(place.lat)]);
+            searchMarkerSource.clear();
+            searchMarkerSource.addFeature(new ol.Feature(new ol.geom.Point(coord)));
+            map.getView().animate({ center: coord, zoom: 17, duration: 550 });
+            searchResults.style.display = "none";
+            btnClearSearch.style.display = "inline-block";
+            showToast("Konuma odaklanıldı.");
+          });
+          searchResults.appendChild(div);
+        });
+        searchResults.style.display = "block";
+      } catch (err) {
+        showToast("Arama servisine ulaşılamadı.");
+      } finally {
+        btnSearch.textContent = "Ara";
+      }
+    }
+
+    btnSearch.addEventListener("click", performSearch);
+    searchInput.addEventListener("keydown", (e) => { if (e.key === "Enter") performSearch(); });
+    btnClearSearch.addEventListener("click", () => {
+      searchInput.value = "";
+      searchResults.style.display = "none";
+      searchMarkerSource.clear();
+      btnClearSearch.style.display = "none";
+    });
+
+    // ========================================================
+    // 8. POPUP OLUŞTURUCU VE TIKLAMA SORGUSU
+    // ========================================================
+    function buildRiskSectionHtml(riskList) {
+      if (!riskList) return "";
+      const chips = riskList.length === 0
+        ? `<span class="risk-chip safe">✓ Tanımlı Risk Bölgesi Dışında</span>`
+        : riskList.map((r) => `
+            <span class="risk-chip" style="background:${r.color}1a;color:${r.color};border:1px solid ${r.color}55;">
+              ⚠ ${r.ad} (${r.seviye})
+            </span>
+          `).join("");
+      return `
+        <div class="popup-risk-box">
+          <div class="popup-risk-title">Afet Risk Analizi</div>
+          ${chips}
+        </div>
+      `;
+    }
+
+    function buildPopupHtml(p, layerType, sourceLabel, riskList = null) {
+      const riskBlock = (layerType === "bina" || layerType === "tesis") ? buildRiskSectionHtml(riskList) : "";
+      const footer = `<div class="popup-source">Kaynak: ${sourceLabel}</div>`;
+
+      if (layerType === "bina") {
+        const tip = binaTipleri[p.building] || p.building || "Genel Yapı";
+        const kat = p["building:levels"] || p.building_l || p["building:l"];
+        const katSatiri = kat ? `<div class="popup-row"><strong>Kat Sayısı:</strong> ${kat} Kat</div>` : "";
+        const sokak = p["addr:street"] || p.addr_stree || p["addr:stree"];
+        const kapi  = p["addr:housenumber"] || p.addr_house || p["addr:house"];
+        const adres = [sokak, kapi].filter(Boolean).join(" No:") || "Körfez Mah., Atakum";
+        return `
+          <div class="popup-title">${p.name || "Bina / Yapı"}</div>
+          <div class="popup-badge" style="background:#f1f5f9;color:#334155;">Yapı Tipi: ${tip}</div>
+          ${katSatiri}
+          <div class="popup-row"><strong>Adres:</strong> ${adres}</div>
+          ${riskBlock}${footer}
+        `;
+      }
+
+      if (layerType === "yol") {
+        const sinif = yolTipleri[p.highway] || p.highway || "Yol";
+        const yuzeyTr = p.surface ? (yuzeyTipleri[p.surface] || p.surface) : null;
+        const yuzey = yuzeyTr ? `<div class="popup-row"><strong>Yüzey:</strong> ${yuzeyTr}</div>` : "";
+        const tekYon = p.oneway === "yes" ? `<div class="popup-row"><strong>Yön:</strong> Tek Yön</div>` : "";
+        return `
+          <div class="popup-title">${p.name || "Mahalle Yolu"}</div>
+          <div class="popup-badge" style="background:#fef3c7;color:#b45309;">${sinif}</div>
+          ${yuzey}${tekYon}${footer}
+        `;
+      }
+
+      if (layerType === "su") {
+        return `
+          <div class="popup-title">${p.name || "Dere / Su Hattı"}</div>
+          <div class="popup-badge" style="background:#e0f2fe;color:#0369a1;">Hidrografi</div>
+          ${footer}
+        `;
+      }
+
+      if (layerType === "tesis") {
+        const kod = p.amenity || p.railway || p.highway;
+        const tur = tesisTipleri[kod] || kod || "Tesis";
+        return `
+          <div class="popup-title">${p.name || tur}</div>
+          <div class="popup-badge" style="background:#f3e8ff;color:#7e22ce;">${tur}</div>
+          ${riskBlock}${footer}
+        `;
+      }
+
+      if (layerType === "risk") {
+        const seviye = p.risk_seviyesi || p.risk_seviy || p.risk_sevi || "-";
+        const riskColor =
+          seviye === "Yüksek" ? "#dc2626" :
+          seviye === "Orta-Yüksek" ? "#ea580c" : "#0284c7";
+        return `
+          <div class="popup-title">${p.ad || "Risk Bölgesi"}</div>
+          <div class="popup-badge" style="background:${riskColor}1a;color:${riskColor};">
+            Risk Seviyesi: ${seviye}
+          </div>
+          <div class="popup-row"><strong>Konum:</strong> ${p.mahalle || "Körfez Mah."}</div>
+          <div class="popup-desc">${p.aciklama || ""}</div>
+          ${footer}
+        `;
+      }
+      return null;
+    }
+
+    map.on("singleclick", async (evt) => {
+      if (activeDraw) return;
+
+      if (serviceMode === "WFS") {
+        let topFeature = null, topLayer = null;
+        map.forEachFeatureAtPixel(evt.pixel, (feature, layer) => {
+          if (topFeature || !layer || !layer.get("layerType")) return;
+          topFeature = feature;
+          topLayer   = layer;
+        });
+
+        if (!topFeature) { popupOverlay.setPosition(undefined); return; }
+
+        const type    = topLayer.get("layerType");
+        const matched = managedLayers.find((m) => m.wfsLayer === topLayer);
+        const kaynak  = matched ? matched.loadedFrom : "GeoServer WFS";
+
+        let riskList = null;
+        if (type === "bina" || type === "tesis") {
+          riskList = topFeature.get("_risks") || findRisksAtPoints([evt.coordinate, ...extractSampleCoords(topFeature.getGeometry())]);
+        }
+
+        const html = buildPopupHtml(topFeature.getProperties(), type, kaynak, riskList);
+        if (html) {
+          popupContent.innerHTML = html;
+          popupOverlay.setPosition(evt.coordinate);
+        }
+      } else {
+        const viewResolution = map.getView().getResolution();
+        const visibleWms = managedLayers
+          .filter((m) => m.wmsLayer.getVisible())
+          .sort((a, b) => b.cfg.zIndex - a.cfg.zIndex);
+
+        const queries = visibleWms.map(async (item) => {
+          const url = item.wmsSource.getFeatureInfoUrl(
+            evt.coordinate, viewResolution, "EPSG:3857", { "INFO_FORMAT": "application/json" }
+          );
+          if (!url) return null;
+          try {
+            const res = await fetch(url);
+            if (!res.ok) return null;
+            const json = await res.json();
+            if (json.features && json.features.length > 0) {
+              return { item, props: json.features[0].properties || {} };
+            }
+          } catch (err) { console.warn("WMS GetFeatureInfo hatası:", err); }
+          return null;
+        });
+
+        const hits = (await Promise.all(queries)).filter(Boolean);
+        if (hits.length === 0) { popupOverlay.setPosition(undefined); return; }
+
+        const primaryHit = hits[0];
+        const riskHits = hits
+          .filter((h) => h.item.cfg.layerType === "risk")
+          .map((h) => ({
+            ad: h.props.ad || h.item.cfg.label,
+            seviye: h.props.risk_seviyesi || h.props.risk_seviy || h.props.risk_sevi || "Riskli",
+            color: h.item.cfg.color
+          }));
+
+        const html = buildPopupHtml(
+          primaryHit.props, primaryHit.item.cfg.layerType, "GeoServer WMS (GetFeatureInfo)", riskHits
+        );
+        if (html) {
+          popupContent.innerHTML = html;
+          popupOverlay.setPosition(evt.coordinate);
+        }
+      }
+    });
+
+    const coordBox = document.getElementById("coordBox");
+    map.on("pointermove", (evt) => {
+      const [lon, lat] = ol.proj.toLonLat(evt.coordinate);
+      coordBox.textContent = `Enlem: ${lat.toFixed(5)}° | Boylam: ${lon.toFixed(5)}°`;
+
+      if (activeDraw) { map.getTargetElement().style.cursor = "crosshair"; return; }
+      if (serviceMode === "WFS") {
+        const hit = map.hasFeatureAtPixel(evt.pixel, { layerFilter: (l) => Boolean(l.get("layerType")) });
+        map.getTargetElement().style.cursor = hit ? "pointer" : "";
+      } else {
+        map.getTargetElement().style.cursor = "pointer";
+      }
+    });
+
+    // ========================================================
+    // 9. ÇİZİM, ÖLÇÜM VE GEOJSON DIŞA AKTARMA (EXPORT)
+    // ========================================================
+    const drawSource = new ol.source.Vector();
+    const drawLayer = new ol.layer.Vector({
+      source: drawSource, zIndex: 60,
+      style: new ol.style.Style({
+        stroke: new ol.style.Stroke({ color: "#0f766e", width: 3 }),
+        fill: new ol.style.Fill({ color: "rgba(15, 118, 110, 0.25)" })
+      })
+    });
+    map.addLayer(drawLayer);
+
+    let activeDraw = null;
+    const btnDrawLine = document.getElementById("btnDrawLine");
+    const btnDrawPoly = document.getElementById("btnDrawPoly");
+    const lengthVal   = document.getElementById("lengthVal");
+    const areaVal     = document.getElementById("areaVal");
+
+    function stopDrawing() {
+      if (activeDraw) { map.removeInteraction(activeDraw); activeDraw = null; }
+      btnDrawLine.classList.remove("active");
+      btnDrawPoly.classList.remove("active");
+    }
+
+    function startDrawing(type) {
+      stopDrawing();
+      popupOverlay.setPosition(undefined);
+      activeDraw = new ol.interaction.Draw({ source: drawSource, type });
+      map.addInteraction(activeDraw);
+
+      if (type === "LineString") {
+        btnDrawLine.classList.add("active");
+        statusText.textContent = "Mesafe ölçülüyor... Bitirmek için çift tıklayın.";
+      } else {
+        btnDrawPoly.classList.add("active");
+        statusText.textContent = "Alan çiziliyor... Kapatmak için çift tıklayın.";
+      }
+
+      activeDraw.on("drawend", (event) => {
+        const geom = event.feature.getGeometry();
+        event.feature.set("olusturan", "TerraVard - Burak KUTSAL");
+        if (type === "LineString") {
+          const len = ol.sphere.getLength(geom);
+          event.feature.set("uzunluk_m", Math.round(len * 100) / 100);
+          lengthVal.textContent = len >= 1000 ? (len / 1000).toFixed(2) + " km" : Math.round(len) + " m";
+          statusText.textContent = "Mesafe hesaplandı. İsterseniz GeoJSON olarak indirebilirsiniz.";
+        } else {
+          const area = ol.sphere.getArea(geom);
+          event.feature.set("alan_m2", Math.round(area * 100) / 100);
+          areaVal.textContent = area >= 10000 ? (area / 10000).toFixed(2) + " ha" : Math.round(area) + " m²";
+          statusText.textContent = "Alan hesaplandı. İsterseniz GeoJSON olarak indirebilirsiniz.";
+        }
+        stopDrawing();
+      });
+    }
+
+    document.getElementById("btnExportGeoJson").addEventListener("click", () => {
+      const features = drawSource.getFeatures();
+      if (features.length === 0) {
+        showToast("Önce haritada bir çizgi veya poligon çizin.");
+        return;
+      }
+      const geojsonStr = geojsonFormat.writeFeatures(features, {
+        featureProjection: "EPSG:3857",
+        dataProjection: "EPSG:4326",
+        decimals: 6
+      });
+      const blob = new Blob([geojsonStr], { type: "application/geo+json;charset=utf-8" });
+      const url  = URL.createObjectURL(blob);
+      const a    = document.createElement("a");
+      a.href     = url;
+      a.download = "terravard-cizim.geojson";
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`${features.length} çizim GeoJSON olarak indirildi.`);
+    });
+
+    // Panel & Navigasyon Kontrolleri
+    const sidebar = document.getElementById("sidebar");
+    document.getElementById("closeSidebarBtn").addEventListener("click", () => sidebar.classList.add("collapsed"));
+    document.getElementById("openSidebarBtn").addEventListener("click",  () => sidebar.classList.remove("collapsed"));
+
+    document.getElementById("btnZoomIn").addEventListener("click", () => {
+      const view = map.getView();
+      view.animate({ zoom: view.getZoom() + 1, duration: 200 });
+    });
+    document.getElementById("btnZoomOut").addEventListener("click", () => {
+      const view = map.getView();
+      view.animate({ zoom: view.getZoom() - 1, duration: 200 });
+    });
+    document.getElementById("btnResetView").addEventListener("click", () => {
+      map.getView().animate({ center: ol.proj.fromLonLat(HOME_CENTER), zoom: 15, duration: 450 });
+    });
+
+    btnDrawLine.addEventListener("click", () => startDrawing("LineString"));
+    btnDrawPoly.addEventListener("click", () => startDrawing("Polygon"));
+
+    document.getElementById("btnClear").addEventListener("click", () => {
+      stopDrawing();
+      drawSource.clear();
+      popupOverlay.setPosition(undefined);
+      lengthVal.textContent = "—";
+      areaVal.textContent = "—";
+      statusText.textContent = "Çizimler temizlendi.";
+    });
+  </script>
+</body>
+</html>
